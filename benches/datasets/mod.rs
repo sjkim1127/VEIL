@@ -122,8 +122,10 @@ fn deep_small(s: Syn) -> String {
     s.array(&items)
 }
 
+type Generator = fn(Syn) -> String;
+
 pub fn all() -> Vec<Dataset> {
-    let gens: [(&'static str, fn(Syn) -> String); 5] = [
+    let gens: [(&'static str, Generator); 5] = [
         ("records", records),
         ("numbers", numbers),
         ("strings", strings),
