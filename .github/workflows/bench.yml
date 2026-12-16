@@ -1,0 +1,48 @@
+name: Bench
+
+# Interleaved A/B benchmark on shared runners. Normally started by
+# `cargo xtask remote`, which pushes a throwaway branch named
+# bench/<head7>-vs-<base7>-r<runs>; the branch name carries the parameters.
+on:
+  push:
+    branches: ["bench/**"]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Base revision to compare the checked-out ref against"
+        required: true
+      runs:
+        description: "Interleaved runs per side"
+        default: "5"
+
+jobs:
+  ab:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - name: Resolve parameters
+        env:
+          INPUT_BASE: ${{ inputs.base }}
+          INPUT_RUNS: ${{ inputs.runs }}
+        run: |
+          if [ -n "$INPUT_BASE" ]; then
+            echo "BASE=$INPUT_BASE" >> "$GITHUB_ENV"
+            echo "RUNS=${INPUT_RUNS:-5}" >> "$GITHUB_ENV"
+          else
+            n="${GITHUB_REF_NAME#bench/}"
+            b="${n#*-vs-}"
+            echo "BASE=${b%-r*}" >> "$GITHUB_ENV"
+            echo "RUNS=${n##*-r}" >> "$GITHUB_ENV"
+          fi
+      - run: cargo xtask ab --base "$BASE" --runs "$RUNS" | tee ab.txt
+      - name: Summary
+        run: sed -n 's/^AB| //p' ab.txt >> "$GITHUB_STEP_SUMMARY"

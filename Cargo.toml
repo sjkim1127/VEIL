@@ -33,3 +33,6 @@ simd-json = "0.14.3"
 [[bench]]
 name = "compare"
 harness = false
+
+[workspace]
+members = ["xtask"]
