@@ -46,3 +46,7 @@ jobs:
       - run: cargo xtask ab --base "$BASE" --runs "$RUNS" | tee ab.txt
       - name: Summary
         run: sed -n 's/^AB| //p' ab.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ab-${{ matrix.os }}
+          path: ab.txt

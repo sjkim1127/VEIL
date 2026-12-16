@@ -245,18 +245,55 @@ fn cmd_remote(args: &Args) {
         git(&["push", "origin", "--delete", &branch]);
         fail("workflow run did not appear; is .github/workflows/bench.yml on this branch?");
     }
-    let watch = Command::new("gh")
-        .args(["run", "watch", &run_id, "--exit-status"])
-        .status();
-    let log = capture(Command::new("gh").args(["run", "view", &run_id, "--log"]));
-    for line in log.lines().filter(|l| l.contains("AB| ")) {
-        if let Some((job, rest)) = line.split_once("AB| ") {
-            let job = job.split('\t').next().unwrap_or("");
-            println!("[{job}] {rest}");
+    // Poll instead of `gh run watch`: a transient API error must not lose the run.
+    let mut success = false;
+    for _ in 0..180 {
+        let state = Command::new("gh")
+            .args([
+                "run",
+                "view",
+                &run_id,
+                "--json",
+                "status,conclusion",
+                "--jq",
+                "(.status + \" \" + .conclusion)",
+            ])
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+            .unwrap_or_default();
+        if state.starts_with("completed") {
+            success = state == "completed success";
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(10));
+    }
+    let dir = std::env::temp_dir().join(format!("veil-ab-run-{run_id}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    for _ in 0..5 {
+        let ok = Command::new("gh")
+            .args(["run", "download", &run_id, "--dir", dir.to_str().unwrap()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+    let mut artifacts: Vec<_> = std::fs::read_dir(&dir)
+        .map(|d| d.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    artifacts.sort();
+    for path in artifacts {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(path.join("ab.txt")).unwrap_or_default();
+        for line in text.lines().filter_map(|l| l.strip_prefix("AB| ")) {
+            println!("[{name}] {line}");
         }
     }
     git(&["push", "origin", "--delete", &branch]);
-    if !matches!(watch, Ok(s) if s.success()) {
+    if !success {
         fail("workflow run failed; see `gh run view` for details");
     }
 }
