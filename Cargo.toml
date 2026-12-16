@@ -1,0 +1,27 @@
+[package]
+name = "veil-format"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "VEIL: a high-performance, human-readable, indexed text document format"
+license = "Apache-2.0"
+repository = "https://github.com/example/veil"
+keywords = ["format", "serialization", "parser", "zero-copy", "simd"]
+categories = ["parser-implementations", "encoding"]
+
+[[bin]]
+name = "veil"
+path = "src/bin/veil.rs"
+
+[[bench]]
+name = "throughput"
+harness = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.bench]
+lto = "thin"
+codegen-units = 1
+debug = true
