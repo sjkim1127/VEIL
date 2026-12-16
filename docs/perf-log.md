@@ -109,3 +109,23 @@ Remote A/B (`cargo xtask remote --base cfa138c --runs 5`, GitHub Actions, interl
 | ubuntu-latest (Xeon Platinum 8573C, x86_64) | 525.0 → 517.2 (-1.5%) | 634.3 → 636.6 (+0.4%) |
 
 No gain on either runner, so the change was reverted (the 3% gate is not met). Runner noise is about ±5-10%: `deep_small`, which `scan_number` does not touch, read +13.9% on macOS and -5.3% on x86 in the same run. Differences under ~5% on shared runners are not decidable; only changes that move a dataset by clearly more than that are kept.
+
+## Index pre-sizing and byte-wise key comparison (Task 5)
+
+Changes (separate commits):
+1. Unescaped duplicate-key candidates are compared as byte slices (no char-boundary checks) in `check_duplicate_keys`.
+2. `parse` allocates the structural index with `capacity = min(input.len() / 6, limits.max_entries)` entries up front, avoiding repeated `Vec` growth and copies.
+
+Remote A/B, GitHub Actions, interleaved best of 7, base `cff29dd` vs head `123ee46`, "veil parse+index":
+
+| dataset | macos-latest (Apple M1, aarch64) | ubuntu-latest (Xeon Platinum 8573C, x86_64) |
+|---|---|---|
+| records | 528.8 → 804.2 (+52.1%) | 592.0 → 685.0 (+15.7%) |
+| twitter_like | 654.3 → 744.7 (+13.8%) | 487.3 → 598.1 (+22.7%) |
+| numbers | 450.1 → 548.8 (+21.9%) | 477.6 → 544.7 (+14.0%) |
+| deep_small | 417.4 → 412.3 (-1.2%) | 427.7 → 474.9 (+11.0%) |
+| strings | 20578 → 19500 (-5.2%, within noise; path untouched) | 21877 → 22155 (+1.3%) |
+
+History: an intermediate `input.len() / 12` estimate gave records +10..44% but `numbers` -15.6% / -16.9% on macOS in two separate runs (900k entries exceed 540k pre-sized, forcing one large reallocation). Raising the estimate to `/ 6` removed that regression. Kept.
+
+Trade-off: the index `Vec` now reserves up to ~2.7x the input size in capacity (16 bytes per 6 input bytes) even when fewer entries are used; untouched pages are not resident, but heap-capacity measurements (the counting allocator in `benches/compare.rs`) report the reserved size, so the "peak heap" numbers for large-string documents overstate real use.
