@@ -222,8 +222,28 @@ fn bench_lookup(d: &Dataset) {
     );
 }
 
+/// `VEIL_DUMP_DATASETS=<dir>` writes the JSON texts (and `index.txt`) for the
+/// C++ contestants in `bench-cpp/` and exits without benchmarking.
+fn dump_datasets(dir: &str, all: &[Dataset]) {
+    std::fs::create_dir_all(dir).unwrap();
+    let mut index = String::new();
+    for d in all {
+        std::fs::write(format!("{dir}/{}.json", d.name), &d.json).unwrap();
+        index.push_str(d.name);
+        index.push('\n');
+    }
+    std::fs::write(format!("{dir}/index.txt"), index).unwrap();
+}
+
 fn main() {
     let all = datasets::all();
+    if let Ok(dir) = std::env::var("VEIL_DUMP_DATASETS") {
+        for d in &all {
+            datasets::check_equivalent(d);
+        }
+        dump_datasets(&dir, &all);
+        return;
+    }
     for d in &all {
         datasets::check_equivalent(d);
     }
