@@ -157,27 +157,32 @@ experiment including the rejected ones).
 Equivalent data: each dataset is generated as VEIL text and JSON text from one
 description and verified to decode to the same value before timing. All
 contestants validate their full input. MiB/s of each parser's own input;
-GitHub Actions shared runners, best of 7 interleaved runs, revision `adfd040`.
+GitHub Actions shared runners, best of 5, revision `a10e109` (same parser code
+as `adfd040`; run 49776376904). All columns of one table were measured on the
+same machine in the same job (`cargo xtask cpp`). simdjson v5.4.1 (DOM API with
+a reused parser) and yyjson 0.13.0 (default read, DOM freed per iteration) are
+built from pinned, checksum-verified sources by `bench-cpp/run.sh`.
 
 x86_64 (Intel Xeon 6975P-C, linux):
 
-| Dataset | veil parse+index | veil parse+`to_owned` | serde_json `Value` | simd-json owned (+input copy) |
-|---|---|---|---|---|
-| records (9 MiB) | 865 | 193 | 246 | 184 |
-| twitter_like (1.4 MiB) | 694 | 184 | 263 | 231 |
-| numbers (6 MiB) | 739 | 148 | 324 | 251 |
-| deep_small (2.8 MiB) | 602 | 106 | 67 | 102 |
-| strings (9.5 MiB) | 25,449 | 6,968 | 5,554 | 2,202 |
+| Dataset | veil parse+index | veil parse+`to_owned` | serde_json `Value` | simd-json owned (+input copy) | simdjson dom | yyjson |
+|---|---|---|---|---|---|---|
+| records (9 MiB) | 885 | 196 | 245 | 182 | 2,341 | 2,026 |
+| twitter_like (1.4 MiB) | 724 | 185 | 260 | 229 | 1,886 | 1,580 |
+| numbers (6 MiB) | 750 | 148 | 327 | 250 | 912 | 972 |
+| deep_small (2.8 MiB) | 607 | 106 | 66 | 103 | 1,240 | 1,264 |
+| strings (9.5 MiB) | 26,349 | 7,130 | 5,622 | 2,204 | 7,926 | 2,873 |
 
-aarch64 (Apple M1 virtual, macOS):
+aarch64 (Apple M1 virtual, macOS; this runner is noisier, up to +/-30% between
+identical runs):
 
-| Dataset | veil parse+index | veil parse+`to_owned` | serde_json `Value` | simd-json owned (+input copy) |
-|---|---|---|---|---|
-| records | 850 | 221 | 273 | 267 |
-| twitter_like | 769 | 223 | 272 | 307 |
-| numbers | 571 | 117 | 351 | 373 |
-| deep_small | 458 | 115 | 86 | 144 |
-| strings | 20,505 | 6,633 | 6,439 | 2,850 |
+| Dataset | veil parse+index | veil parse+`to_owned` | serde_json `Value` | simd-json owned (+input copy) | simdjson dom | yyjson |
+|---|---|---|---|---|---|---|
+| records | 751 | 185 | 217 | 221 | 1,588 | 1,605 |
+| twitter_like | 693 | 190 | 255 | 275 | 1,384 | 1,660 |
+| numbers | 416 | 103 | 346 | 352 | 693 | 1,214 |
+| deep_small | 373 | 93 | 80 | 135 | 833 | 960 |
+| strings | 19,153 | 5,963 | 6,065 | 2,718 | 5,057 | 3,612 |
 
 How to read this:
 
@@ -191,11 +196,21 @@ How to read this:
   materializing 900k numbers).
 - VEIL's advantage is that the index is built once, borrowed zero-copy, and
   reused (7.2), not that materialization is faster.
+- simdjson's DOM parse (validate + build a tape) is the closest counterpart of
+  `veil parse+index`: neither materializes values. Against it VEIL is
+  currently **slower** on structure-heavy data: about 2.6x on records and
+  twitter_like, 2.0x on many small objects, 1.2x on number arrays (x86_64;
+  about 2.1x on records/twitter_like on arm). yyjson is in the same range as
+  simdjson. VEIL is ahead only on long unescaped strings (3.3x on x86_64,
+  where the NEON/AVX2 string scan skips straight to the closing quote). So the
+  parse speed is not yet "comparable to simdjson"; the remaining gap is
+  structural scanning (per-token work in the parser, 16-byte entry writes),
+  not string handling.
 - simd-json here is the owned-value API and includes the mandatory input copy;
-  its tape API and the C++ simdjson / yyjson are not compared, so no claim is
-  made against simdjson. Runners differ between runs (CPU models vary), so
-  absolute numbers are comparable only within one table.
-- Shared-runner noise is roughly +/-5%; changes below that are not decidable.
+  its tape API is not compared. Runners differ between runs (CPU models vary),
+  so absolute numbers are comparable only within one table.
+- Shared-runner noise is roughly +/-5% on the Linux runner and up to +/-30% on
+  the macOS runner; changes below that are not decidable.
 
 Performance work since the first comparison bench (A/B in one run, `19a2fb5`
 vs `205a105`, "veil parse+index", x86 / arm): records +26% (x86) /
@@ -260,8 +275,8 @@ Deferred:
   exist as the opt-in `Lookup`, section 3.1)
 - Canonical number semantics decision against RFC 8785 (current exact decimal
   rules are provisional)
-- C++ simdjson / yyjson comparison and a fuzzing harness (the Rust comparison
-  suite exists, see section 7)
+- A fuzzing harness (the cross-parser comparison suite, including C++ simdjson
+  and yyjson, exists, see section 7)
 - 64-bit index path for documents over 4 GiB
 
 ## 9. Non-Goals
