@@ -168,6 +168,15 @@ pub(crate) fn scan_string(input: &[u8], start: usize) -> Result<(usize, bool), E
     }
 }
 
+/// Returns the index after the run of ASCII digits starting at `pos`.
+#[inline(always)]
+fn digit_run(input: &[u8], mut pos: usize) -> usize {
+    while pos < input.len() && input[pos].wrapping_sub(b'0') < 10 {
+        pos += 1;
+    }
+    pos
+}
+
 /// Scans a JSON-compatible number starting at `start`.
 pub(crate) fn scan_number(input: &[u8], start: usize) -> Result<usize, Error> {
     let mut pos = start;
@@ -192,44 +201,42 @@ pub(crate) fn scan_number(input: &[u8], start: usize) -> Result<usize, Error> {
                 ));
             }
         }
-        b'1'..=b'9' => {
-            pos += 1;
-            while matches!(input.get(pos), Some(b'0'..=b'9')) {
-                pos += 1;
-            }
-        }
+        b'1'..=b'9' => pos = digit_run(input, pos + 1),
         _ => {
             return Err(Error::at(ErrorKind::InvalidNumber, pos, "expected digit"));
         }
     }
-    if input.get(pos) == Some(&b'.') {
+    // Fast path: plain integer, the common case.
+    match input.get(pos) {
+        Some(b'.' | b'e' | b'E') => {}
+        _ => return Ok(pos),
+    }
+    if input[pos] == b'.' {
         pos += 1;
-        if !matches!(input.get(pos), Some(b'0'..=b'9')) {
+        let end = digit_run(input, pos);
+        if end == pos {
             return Err(Error::at(
                 ErrorKind::InvalidNumber,
                 pos,
                 "expected digit after decimal point",
             ));
         }
-        while matches!(input.get(pos), Some(b'0'..=b'9')) {
-            pos += 1;
-        }
+        pos = end;
     }
     if matches!(input.get(pos), Some(b'e' | b'E')) {
         pos += 1;
         if matches!(input.get(pos), Some(b'+' | b'-')) {
             pos += 1;
         }
-        if !matches!(input.get(pos), Some(b'0'..=b'9')) {
+        let end = digit_run(input, pos);
+        if end == pos {
             return Err(Error::at(
                 ErrorKind::InvalidNumber,
                 pos,
                 "expected exponent digits",
             ));
         }
-        while matches!(input.get(pos), Some(b'0'..=b'9')) {
-            pos += 1;
-        }
+        pos = end;
     }
     Ok(pos)
 }
@@ -318,6 +325,124 @@ mod tests {
                     data.clear();
                 }
             }
+        }
+    }
+
+    fn ref_scan_number(input: &[u8], start: usize) -> Result<usize, Error> {
+        let mut pos = start;
+        if input.get(pos) == Some(&b'-') {
+            pos += 1;
+        }
+        let Some(&first) = input.get(pos) else {
+            return Err(Error::at(
+                ErrorKind::InvalidNumber,
+                pos,
+                "expected digit after minus sign",
+            ));
+        };
+        match first {
+            b'0' => {
+                pos += 1;
+                if matches!(input.get(pos), Some(b'0'..=b'9')) {
+                    return Err(Error::at(
+                        ErrorKind::InvalidNumber,
+                        pos,
+                        "leading zeros are not allowed in numbers",
+                    ));
+                }
+            }
+            b'1'..=b'9' => {
+                pos += 1;
+                while matches!(input.get(pos), Some(b'0'..=b'9')) {
+                    pos += 1;
+                }
+            }
+            _ => {
+                return Err(Error::at(ErrorKind::InvalidNumber, pos, "expected digit"));
+            }
+        }
+        if input.get(pos) == Some(&b'.') {
+            pos += 1;
+            if !matches!(input.get(pos), Some(b'0'..=b'9')) {
+                return Err(Error::at(
+                    ErrorKind::InvalidNumber,
+                    pos,
+                    "expected digit after decimal point",
+                ));
+            }
+            while matches!(input.get(pos), Some(b'0'..=b'9')) {
+                pos += 1;
+            }
+        }
+        if matches!(input.get(pos), Some(b'e' | b'E')) {
+            pos += 1;
+            if matches!(input.get(pos), Some(b'+' | b'-')) {
+                pos += 1;
+            }
+            if !matches!(input.get(pos), Some(b'0'..=b'9')) {
+                return Err(Error::at(
+                    ErrorKind::InvalidNumber,
+                    pos,
+                    "expected exponent digits",
+                ));
+            }
+            while matches!(input.get(pos), Some(b'0'..=b'9')) {
+                pos += 1;
+            }
+        }
+        Ok(pos)
+    }
+
+    #[test]
+    fn scan_number_matches_reference() {
+        let cases: &[&str] = &[
+            "0",
+            "-0",
+            "-",
+            "",
+            "01",
+            "-01",
+            "1.",
+            "1.5",
+            "1e5",
+            "1E+5",
+            "1e",
+            "1e+",
+            "-1.5e-3",
+            "0.0",
+            "0e0",
+            "12345678901234567890",
+            "1.5.5",
+            "1-2",
+            "9 ",
+            "9]",
+            "9}",
+            "9\n",
+            "9,",
+            "7é",
+            "-a",
+            "00",
+            "1.e5",
+            ".5",
+        ];
+        for case in cases {
+            for tail in ["", " ", "]", "}", "\n", "é"] {
+                let text = format!("{case}{tail}");
+                let b = text.as_bytes();
+                assert_eq!(
+                    scan_number(b, 0).map_err(|e| (e.kind(), e.offset())),
+                    ref_scan_number(b, 0).map_err(|e| (e.kind(), e.offset())),
+                    "{text:?}"
+                );
+            }
+        }
+        for len in 1..40 {
+            let digits = "1234567890".repeat(4);
+            let text = &digits[..len];
+            assert_eq!(
+                scan_number(text.as_bytes(), 0).unwrap(),
+                ref_scan_number(text.as_bytes(), 0).unwrap()
+            );
         }
     }
 }
