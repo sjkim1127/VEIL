@@ -49,14 +49,16 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOC: Counting = Counting;
 
-/// Peak live heap bytes above the starting level while running `f` once.
-fn peak_bytes<R>(f: impl FnOnce() -> R) -> usize {
+/// (peak, retained) live heap bytes above the starting level while running
+/// `f` once: peak during the call, retained while its result is still alive.
+fn peak_bytes<R>(f: impl FnOnce() -> R) -> (usize, usize) {
     let base = CURRENT.load(Ordering::Relaxed);
     PEAK.store(base, Ordering::Relaxed);
     let r = f();
     let peak = PEAK.load(Ordering::Relaxed);
+    let retained = CURRENT.load(Ordering::Relaxed);
     drop(black_box(r));
-    peak.saturating_sub(base)
+    (peak.saturating_sub(base), retained.saturating_sub(base))
 }
 
 fn mib_per_s(bytes: usize, iters: usize, mut f: impl FnMut()) -> f64 {
@@ -123,12 +125,15 @@ fn bench_parse(d: &Dataset) {
         simd_json::to_owned_value(&mut buf).unwrap()
     });
     println!(
-        "peak heap MiB: veil {:.2} (index {:.2} = {} entries x 16)  serde_json {:.2}  simd-json {:.2} (incl. input copy)",
-        mib(veil_peak),
+        "heap MiB peak/retained: veil {:.2}/{:.2} (index {:.2} = {} entries x 16)  serde_json {:.2}/{:.2}  simd-json {:.2}/{:.2} (incl. input copy)",
+        mib(veil_peak.0),
+        mib(veil_peak.1),
         mib(doc.entry_count() * 16),
         doc.entry_count(),
-        mib(serde_peak),
-        mib(simd_peak)
+        mib(serde_peak.0),
+        mib(serde_peak.1),
+        mib(simd_peak.0),
+        mib(simd_peak.1)
     );
 }
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Parser: byte-class table for whitespace/identifier scanning, byte-wise
+  duplicate-key comparison, index capacity estimated from input length.
+- Added opt-in `Lookup` (`Document::build_lookup`, `ValueRef::{get,at,count}_indexed`)
+  for O(1) array access, O(1) average object lookup and O(1) counts on
+  containers with at least 16 children.
+- Added `cargo bench --bench compare` (serde_json, simd-json), `cargo xtask`
+  and a GitHub Actions A/B benchmark workflow; `docs/perf-log.md` records all
+  experiments, including rejected ones.
+- Fixed the `repository` URL in `Cargo.toml`.
+
 ## 0.1.0-draft
 
 Initial Core implementation.

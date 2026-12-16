@@ -143,3 +143,19 @@ Trade-off: the index `Vec` now reserves up to ~2.7x the input size in capacity (
 | serde_json `Value` indexing | 17 |
 
 Cost: tables 0.23 MiB for the 9 MiB `records` document (960k entries); build 1.1 ms = 14% of one parse (7.6 ms). The linear path remains the default and costs nothing.
+
+## Release of oversized index capacity (Task 7)
+
+After the `len / 6` pre-size, `parse` calls `shrink_to_fit` when capacity exceeds twice the entry count (a 10 KB string document reserved ~25 MiB of address space for 2 entries). Remote A/B (base `205a105`, head `adfd040`, best of 7): every dataset within +/-3% on both runners (no regression; strings +0.7%/+2.7%). Kept.
+
+## Final (Task 7)
+
+Remote run, best of 7 interleaved, revision `adfd040`, GitHub Actions. The full contestant tables (veil index / to_owned / serde_json / simd-json, x86_64 Intel Xeon 6975P-C and aarch64 Apple M1 virtual) and the memory and lookup tables are published in `DESIGN.md` section 7 and summarized in `README.md`. Overall change since the first comparison bench (`19a2fb5` vs `205a105`, "veil parse+index"):
+
+| dataset | x86_64 | aarch64 |
+|---|---|---|
+| records | +26.3% | +110.2% |
+| twitter_like | +29.5% | +38.0% |
+| numbers | +7.0% | +13.6% |
+| deep_small | +8.8% | -0.3% |
+| strings | +1.9% | +5.0% |
