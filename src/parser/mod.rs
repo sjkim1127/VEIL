@@ -18,7 +18,7 @@ pub(crate) fn parse(input: &str, limits: Limits) -> Result<Vec<Entry>, Error> {
     }
     let mut parser = Parser {
         bytes: input.as_bytes(),
-        entries: Vec::new(),
+        entries: Vec::with_capacity((input.len() / 12).min(limits.max_entries)),
         limits,
     };
     let mut pos = skip_ws(parser.bytes, 0);
