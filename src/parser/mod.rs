@@ -39,6 +39,11 @@ pub(crate) fn parse(input: &str, limits: Limits) -> Result<Vec<Entry>, Error> {
         ));
     }
     check_duplicate_keys(input, &parser.entries)?;
+    // The up-front estimate can be far above the real entry count (e.g. long
+    // strings); do not keep that reservation alive inside the Document.
+    if parser.entries.capacity() > parser.entries.len() * 2 {
+        parser.entries.shrink_to_fit();
+    }
     Ok(parser.entries)
 }
 
@@ -347,4 +352,18 @@ fn check_duplicate_keys(input: &str, entries: &[Entry]) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn index_capacity_is_released_when_far_above_entry_count() {
+        // One 10 KB string: 2 entries, but the up-front estimate reserves far more.
+        let text = format!("[\"{}\"]", "x".repeat(10_000));
+        let entries = parse(&text, Limits::default()).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert!(entries.capacity() <= entries.len() * 2);
+    }
 }
