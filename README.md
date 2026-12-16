@@ -23,7 +23,9 @@ numbers lazily.
 ```sh
 cargo build --release
 cargo test
-cargo bench --bench throughput
+cargo bench --bench throughput   # VEIL-only throughput
+cargo bench --bench compare      # vs serde_json and simd-json on equivalent data
+cargo xtask remote --base <rev>  # interleaved A/B on GitHub Actions
 ```
 
 Library usage:
@@ -87,6 +89,27 @@ veil bench --iters 50 document.veil
 File arguments default to stdin and outputs default to stdout; `-` also means
 stdin.
 
+## Performance
+
+Measured on equivalent data against serde_json and simd-json (Rust), validating
+the full input; full tables, methodology and caveats are in `DESIGN.md` section 7.
+
+| GitHub Actions x86_64 (MiB/s) | veil parse+index | serde_json `Value` | simd-json owned |
+|---|---|---|---|
+| records | 865 | 246 | 184 |
+| twitter-like | 694 | 263 | 231 |
+| 900k numbers | 739 | 324 | 251 |
+| many small objects | 602 | 67 | 102 |
+| long strings | 25,449 | 5,554 | 2,202 |
+
+VEIL's column builds a structural index; the other two build a full owned tree.
+Producing an owned tree from VEIL (`to_owned`) is about 10-30% slower than
+serde_json on records-like data and 2-3x slower on large number arrays, faster
+on many small objects, and ahead or even on long strings (platform dependent). The point of the index is reuse:
+with the opt-in `Document::build_lookup()`, `records[i].name` takes 14 ns
+instead of 72,180 ns (serde_json: 16 ns). Synthetic datasets, single thread,
+shared-runner noise of about +/-5%; C++ simdjson and yyjson are not compared.
+
 ## Status
 
 Version `0.1.0-draft`, Core implementation. Implemented: grammar, validation,
@@ -94,7 +117,7 @@ structural index, borrowed/owned access, all three serialization modes, JSON
 conversion, scalar/NEON/AVX2 scanner, CLI.
 
 Planned extensions (not in Core `0.1`): On-Demand Reader, streaming/chunked
-processing, persistent `.veil.idx` index, optional hash/array lookup tables,
+processing, persistent `.veil.idx` index,
 Serde integration, language bindings, and final canonical-number alignment with
 RFC 8785. `SPEC.md` marks canonical number rules as provisional.
 

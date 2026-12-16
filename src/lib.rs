@@ -40,6 +40,7 @@ pub mod value;
 pub use document::{validate, Document, ValueRef};
 pub use encoder::Encoding;
 pub use error::{Error, ErrorKind};
+pub use index::lookup_table::Lookup;
 pub use index::{Entry, Kind};
 pub use limits::Limits;
 pub use number::Number;

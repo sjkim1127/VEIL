@@ -18,7 +18,7 @@ pub(crate) fn parse(input: &str, limits: Limits) -> Result<Vec<Entry>, Error> {
     }
     let mut parser = Parser {
         bytes: input.as_bytes(),
-        entries: Vec::new(),
+        entries: Vec::with_capacity(estimated_entries(input.len(), limits.max_entries)),
         limits,
     };
     let mut pos = skip_ws(parser.bytes, 0);
@@ -39,7 +39,22 @@ pub(crate) fn parse(input: &str, limits: Limits) -> Result<Vec<Entry>, Error> {
         ));
     }
     check_duplicate_keys(input, &parser.entries)?;
+    // The up-front estimate can be far above the real entry count (e.g. long
+    // strings); do not keep that reservation alive inside the Document.
+    if parser.entries.capacity() > parser.entries.len() * 2 {
+        parser.entries.shrink_to_fit();
+    }
     Ok(parser.entries)
+}
+
+/// Upper bound on the up-front index reservation (64 MiB of entries); the
+/// vector still grows beyond it when a document really has more entries.
+const MAX_PRESIZED_ENTRIES: usize = 4 << 20;
+
+/// Entries to reserve before parsing: about one per 6 input bytes, never more
+/// than the entry limit or `MAX_PRESIZED_ENTRIES`.
+fn estimated_entries(input_len: usize, max_entries: usize) -> usize {
+    (input_len / 6).min(max_entries).min(MAX_PRESIZED_ENTRIES)
 }
 
 struct Parser<'a> {
@@ -276,9 +291,9 @@ impl<'a> Parser<'a> {
     }
 }
 
-fn key_content<'a>(input: &'a str, entry: &Entry) -> &'a str {
+fn key_content<'a>(input: &'a [u8], entry: &Entry) -> &'a [u8] {
     let token = &input[entry.offset()..entry.offset() + entry.len()];
-    if token.starts_with('"') {
+    if token.first() == Some(&b'"') {
         &token[1..token.len() - 1]
     } else {
         token
@@ -287,7 +302,8 @@ fn key_content<'a>(input: &'a str, entry: &Entry) -> &'a str {
 
 fn keys_equal(input: &str, a: &Entry, b: &Entry) -> Result<bool, Error> {
     if !a.is_escaped() && !b.is_escaped() {
-        return Ok(key_content(input, a) == key_content(input, b));
+        let bytes = input.as_bytes();
+        return Ok(key_content(bytes, a) == key_content(bytes, b));
     }
     let ka = decode_key(input, a.offset(), a.len())?;
     let kb = decode_key(input, b.offset(), b.len())?;
@@ -346,4 +362,28 @@ fn check_duplicate_keys(input: &str, entries: &[Entry]) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn estimated_entries_is_bounded_by_limits_and_a_fixed_cap() {
+        assert_eq!(estimated_entries(600, usize::MAX), 100);
+        assert_eq!(estimated_entries(1000, 10), 10);
+        assert_eq!(
+            estimated_entries(usize::MAX, usize::MAX),
+            MAX_PRESIZED_ENTRIES
+        );
+    }
+
+    #[test]
+    fn index_capacity_is_released_when_far_above_entry_count() {
+        // One 10 KB string: 2 entries, but the up-front estimate reserves far more.
+        let text = format!("[\"{}\"]", "x".repeat(10_000));
+        let entries = parse(&text, Limits::default()).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert!(entries.capacity() <= entries.len() * 2);
+    }
 }

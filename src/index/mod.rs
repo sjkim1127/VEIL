@@ -2,6 +2,7 @@
 
 pub mod entry;
 pub(crate) mod lookup;
+pub mod lookup_table;
 
 pub use entry::{Entry, Kind};
 
