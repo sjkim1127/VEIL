@@ -229,9 +229,9 @@ fn cmd_remote(args: &Args) {
             "--branch",
             &branch,
             "--json",
-            "databaseId",
+            "databaseId,workflowName",
             "--jq",
-            ".[0].databaseId",
+            "map(select(.workflowName == \"Bench\"))[0].databaseId // empty",
             "--limit",
             "1",
         ]));
