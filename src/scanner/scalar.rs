@@ -302,7 +302,7 @@ mod tests {
     #[test]
     fn skip_ws_and_scan_identifier_match_reference() {
         for len in 0..40usize {
-            for fill in [b' ', b'\n', b'a', b'_', b'-', b'7'] {
+            for &fill in b" \na_-7" {
                 for stop in [b'x', b'=', 0x80u8, 0x00, b'"'] {
                     let mut data = vec![fill; len];
                     for pos in 0..=len {
