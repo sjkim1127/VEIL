@@ -98,3 +98,14 @@ Change: one 256-entry static class table drives `skip_ws`, `is_ident_start`, `is
 | strings | 27299 | 28740 |
 
 Kept. (An earlier best-of-4 "after" run was disturbed by background load and is discarded.)
+
+## Number fast path: rejected (Task 4)
+
+Remote A/B (`cargo xtask remote --base cfa138c --runs 5`, GitHub Actions, interleaved best of 5) for an integer fast path plus `digit_run` helper in `scan_number`:
+
+| runner | numbers (veil index) | records (veil index) |
+|---|---|---|
+| macos-latest (Apple M1, aarch64) | 444.0 → 430.7 (-3.0%) | 559.9 → 523.0 (-6.6%) |
+| ubuntu-latest (Xeon Platinum 8573C, x86_64) | 525.0 → 517.2 (-1.5%) | 634.3 → 636.6 (+0.4%) |
+
+No gain on either runner, so the change was reverted (the 3% gate is not met). Runner noise is about ±5-10%: `deep_small`, which `scan_number` does not touch, read +13.9% on macOS and -5.3% on x86 in the same run. Differences under ~5% on shared runners are not decidable; only changes that move a dataset by clearly more than that are kept.
