@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use crate::encoder::{self, Encoding};
 use crate::error::{Error, ErrorKind};
+use crate::index::lookup_table::Lookup;
 use crate::index::{self, lookup, Entry, Kind};
 use crate::limits::Limits;
 use crate::number::{self, Number};
@@ -70,6 +71,13 @@ impl<'a> Document<'a> {
     }
 
     /// Verifies structural index invariants against the source.
+    /// Builds the opt-in [`Lookup`] tables for O(1) array access, O(1) average
+    /// object lookup and O(1) counts on large containers. The returned value is
+    /// only valid for this document.
+    pub fn build_lookup(&self) -> Lookup {
+        Lookup::build(self.input, &self.entries)
+    }
+
     pub fn validate(&self) -> Result<(), Error> {
         index::validate(self.input, &self.entries)
     }
@@ -183,8 +191,20 @@ impl<'d, 'a> ValueRef<'d, 'a> {
     }
 
     /// Looks up an object member by decoded key. Linear in the number of
-    /// members; optional hash indexes are a future extension.
+    /// members; see [`ValueRef::get_indexed`] for the opt-in O(1) variant.
     pub fn get(&self, key: &str) -> Result<ValueRef<'d, 'a>, Error> {
+        self.get_via(|doc, idx| lookup::find_key(doc.input, &doc.entries, idx, key))
+    }
+
+    /// Like [`ValueRef::get`], using a [`Lookup`] built from the same document.
+    pub fn get_indexed(&self, lookup: &Lookup, key: &str) -> Result<ValueRef<'d, 'a>, Error> {
+        self.get_via(|doc, idx| lookup.find_key(doc.input, &doc.entries, idx, key))
+    }
+
+    fn get_via(
+        &self,
+        find: impl FnOnce(&Document<'a>, usize) -> Result<Option<usize>, Error>,
+    ) -> Result<ValueRef<'d, 'a>, Error> {
         let e = self.entry();
         if e.kind() != Kind::Object {
             return Err(Error::at(
@@ -193,7 +213,7 @@ impl<'d, 'a> ValueRef<'d, 'a> {
                 "expected object",
             ));
         }
-        match lookup::find_key(self.doc.input, &self.doc.entries, self.idx, key)? {
+        match find(self.doc, self.idx)? {
             Some(idx) => Ok(ValueRef::new(self.doc, idx)),
             None => Err(Error::at(
                 ErrorKind::KeyNotFound,
@@ -205,6 +225,18 @@ impl<'d, 'a> ValueRef<'d, 'a> {
 
     /// Returns the n-th array element.
     pub fn at(&self, index: usize) -> Result<ValueRef<'d, 'a>, Error> {
+        self.at_via(|doc, idx| lookup::array_nth(&doc.entries, idx, index))
+    }
+
+    /// Like [`ValueRef::at`], using a [`Lookup`] built from the same document.
+    pub fn at_indexed(&self, lookup: &Lookup, index: usize) -> Result<ValueRef<'d, 'a>, Error> {
+        self.at_via(|doc, idx| lookup.array_nth(&doc.entries, idx, index))
+    }
+
+    fn at_via(
+        &self,
+        nth: impl FnOnce(&Document<'a>, usize) -> Result<Option<usize>, Error>,
+    ) -> Result<ValueRef<'d, 'a>, Error> {
         let e = self.entry();
         if e.kind() != Kind::Array {
             return Err(Error::at(
@@ -213,7 +245,7 @@ impl<'d, 'a> ValueRef<'d, 'a> {
                 "expected array",
             ));
         }
-        match lookup::array_nth(&self.doc.entries, self.idx, index)? {
+        match nth(self.doc, self.idx)? {
             Some(idx) => Ok(ValueRef::new(self.doc, idx)),
             None => Err(Error::at(
                 ErrorKind::IndexOutOfBounds,
@@ -225,10 +257,22 @@ impl<'d, 'a> ValueRef<'d, 'a> {
 
     /// Number of direct members/elements of an object or array.
     pub fn count(&self) -> Result<usize, Error> {
+        self.count_via(|doc, idx, is_object| lookup::direct_count(&doc.entries, idx, is_object))
+    }
+
+    /// Like [`ValueRef::count`], using a [`Lookup`] built from the same document.
+    pub fn count_indexed(&self, lookup: &Lookup) -> Result<usize, Error> {
+        self.count_via(|doc, idx, is_object| lookup.count(&doc.entries, idx, is_object))
+    }
+
+    fn count_via(
+        &self,
+        count: impl FnOnce(&Document<'a>, usize, bool) -> Result<usize, Error>,
+    ) -> Result<usize, Error> {
         let e = self.entry();
         match e.kind() {
-            Kind::Object => lookup::direct_count(&self.doc.entries, self.idx, true),
-            Kind::Array => lookup::direct_count(&self.doc.entries, self.idx, false),
+            Kind::Object => count(self.doc, self.idx, true),
+            Kind::Array => count(self.doc, self.idx, false),
             _ => Err(Error::at(
                 ErrorKind::TypeMismatch,
                 e.offset(),

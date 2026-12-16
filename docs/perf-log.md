@@ -129,3 +129,17 @@ Remote A/B, GitHub Actions, interleaved best of 7, base `cff29dd` vs head `123ee
 History: an intermediate `input.len() / 12` estimate gave records +10..44% but `numbers` -15.6% / -16.9% on macOS in two separate runs (900k entries exceed 540k pre-sized, forcing one large reallocation). Raising the estimate to `/ 6` removed that regression. Kept.
 
 Trade-off: the index `Vec` now reserves up to ~2.7x the input size in capacity (16 bytes per 6 input bytes) even when fewer entries are used; untouched pages are not resident, but heap-capacity measurements (the counting allocator in `benches/compare.rs`) report the reserved size, so the "peak heap" numbers for large-string documents overstate real use.
+
+## Opt-in `Lookup` (Task 6)
+
+`Document::build_lookup()` builds per-container tables only for containers with at least 16 direct children (array element offsets, open-addressing key hash, child count). `ValueRef::{get,at,count}_indexed` use it; results and error kinds are identical to the linear methods (`tests/lookup_index.rs`). The structural index and text format are unchanged.
+
+`records[i].name`, 2000 pseudo-random `i`, parsed document already in memory (local Apple M4 Pro run, single machine, ns per lookup):
+
+| path | ns/lookup |
+|---|---|
+| veil linear `get`/`at` | 76,682 |
+| veil `*_indexed` | 14 |
+| serde_json `Value` indexing | 17 |
+
+Cost: tables 0.23 MiB for the 9 MiB `records` document (960k entries); build 1.1 ms = 14% of one parse (7.6 ms). The linear path remains the default and costs nothing.

@@ -169,6 +169,21 @@ fn bench_lookup(d: &Dataset) {
             .map(|&i| records.at(i).unwrap().get("name").unwrap().raw().len())
             .sum()
     };
+    let lookup = doc.build_lookup();
+    let mut veil_indexed = || {
+        let records = doc.root().get_indexed(&lookup, "records").unwrap();
+        idx.iter()
+            .map(|&i| {
+                records
+                    .at_indexed(&lookup, i)
+                    .unwrap()
+                    .get_indexed(&lookup, "name")
+                    .unwrap()
+                    .raw()
+                    .len()
+            })
+            .sum()
+    };
     let mut serde = || {
         let records = &json["records"];
         idx.iter()
@@ -180,7 +195,26 @@ fn bench_lookup(d: &Dataset) {
         d.name, count
     );
     println!("  veil linear get/at   {:>10.0}", time(&mut veil));
+    println!("  veil indexed         {:>10.0}", time(&mut veil_indexed));
     println!("  serde_json index     {:>10.0}", time(&mut serde));
+
+    let parse_start = Instant::now();
+    for _ in 0..5 {
+        black_box(Document::parse(&d.veil).unwrap().entry_count());
+    }
+    let parse_ms = parse_start.elapsed().as_secs_f64() * 1e3 / 5.0;
+    let build_start = Instant::now();
+    for _ in 0..5 {
+        black_box(doc.build_lookup().heap_bytes());
+    }
+    let build_ms = build_start.elapsed().as_secs_f64() * 1e3 / 5.0;
+    println!(
+        "  lookup tables: {:.2} MiB, build {:.1} ms = {:.0}% of parse ({:.1} ms)",
+        mib(lookup.heap_bytes()),
+        build_ms,
+        build_ms / parse_ms * 100.0,
+        parse_ms
+    );
 }
 
 fn main() {
