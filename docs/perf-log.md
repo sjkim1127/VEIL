@@ -52,3 +52,33 @@ lookup records[i].name on 'records' (2000 random i, ns/lookup, parsed doc alread
   veil linear get/at       105056
   serde_json index             36
 ```
+
+## Profile (Task 2)
+
+Method: `xctrace` Time Profiler on a release+debuginfo build parsing the `records` and `numbers` datasets 60 times each; leaf-frame share of samples whose stack contains `veil_format` (619 and 449 samples; inlining blurs attribution, so treat as ranking, not exact cost).
+
+`records` (9 MB mixed):
+
+| Share | Leaf |
+|---|---|
+| 13.2% | `Parser::parse_value` |
+| 9.7% | `is_ascii_alphanumeric` (bare-identifier key scan) |
+| 9.5% | `find_string_special_impl` (NEON string scan) |
+| 6.9% | `ptr::write::<Entry>` (index push) |
+| 6.8% | `str::check_range` (char-boundary checks, key decode in duplicate check) |
+| 5.2% + 4.7% | `Entry::subtree_end` + `check_duplicate_keys` |
+| 3.7% | `skip_ws` |
+| 2.6% | `scan_number` |
+
+`numbers` (900k integers):
+
+| Share | Leaf |
+|---|---|
+| 24.5% | `Parser::parse_value` |
+| 19.8% | `scan_number` |
+| 10.2% | `ptr::write::<Entry>` |
+| 9.4% | slice `get` (bounds checks) |
+| 6.9% | `skip_ws` |
+| 5.6% + 4.2% + 2.4% + 2.4% | `Entry::raw_kind`, `Vec::len`, `Try::branch` (error plumbing), `push` |
+
+Conclusions used for Tasks 3-5: whitespace is only 4-7%, so SIMD `skip_ws` is unlikely to clear the 3% gate; identifier scanning (~10% on records) and `scan_number` (~20% on numbers) are the larger targets; duplicate-key checking costs ~10% on records.
