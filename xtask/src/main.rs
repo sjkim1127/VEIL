@@ -139,16 +139,10 @@ fn datasets(a: &Samples, b: &Samples) -> Vec<String> {
     v
 }
 
-fn cmd_bench(args: &Args) {
-    let mut s = Samples::new();
-    emit(&format!("machine: {}", machine()));
-    for _ in 0..args.runs {
-        parse_output(&run_bench(Path::new(".")), &mut s);
-    }
-    emit(&format!("best of {} runs, MiB/s", args.runs));
+fn print_contestants(s: &Samples) {
     emit("| dataset | veil index | veil to_owned | serde_json | simd-json |");
     emit("|---|---|---|---|---|");
-    for d in datasets(&s, &s) {
+    for d in datasets(s, s) {
         let cell = |k: &'static str| {
             s.get(&(d.clone(), k))
                 .map_or("-".into(), |v| format!("{v:.1}"))
@@ -161,6 +155,16 @@ fn cmd_bench(args: &Args) {
             cell("simd-json")
         ));
     }
+}
+
+fn cmd_bench(args: &Args) {
+    let mut s = Samples::new();
+    emit(&format!("machine: {}", machine()));
+    for _ in 0..args.runs {
+        parse_output(&run_bench(Path::new(".")), &mut s);
+    }
+    emit(&format!("best of {} runs, MiB/s", args.runs));
+    print_contestants(&s);
 }
 
 fn cmd_ab(args: &Args) {
@@ -205,6 +209,8 @@ fn cmd_ab(args: &Args) {
             }
         }
     }
+    emit("head, all contestants (MiB/s of own input):");
+    print_contestants(&b);
 }
 
 fn cmd_remote(args: &Args) {
