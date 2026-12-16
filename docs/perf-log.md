@@ -82,3 +82,19 @@ Method: `xctrace` Time Profiler on a release+debuginfo build parsing the `record
 | 5.6% + 4.2% + 2.4% + 2.4% | `Entry::raw_kind`, `Vec::len`, `Try::branch` (error plumbing), `push` |
 
 Conclusions used for Tasks 3-5: whitespace is only 4-7%, so SIMD `skip_ws` is unlikely to clear the 3% gate; identifier scanning (~10% on records) and `scan_number` (~20% on numbers) are the larger targets; duplicate-key checking costs ~10% on records.
+
+## Byte-class table for whitespace and identifiers (Task 3)
+
+Measurement method from here on: best of N full runs of `cargo bench --bench compare` per variant, "veil parse+index" MiB/s (single runs vary by 10-30% on this machine, even for untouched datasets, so single runs are not used for decisions).
+
+Change: one 256-entry static class table drives `skip_ws`, `is_ident_start`, `is_ident_continue` (replacing `is_ascii_alphanumeric` chains). A SIMD `skip_ws` was not attempted: the profile shows whitespace is 4-7% of parse time and typical runs are 0-1 bytes, below the 3% gate.
+
+| dataset | before (best of 4) | after (best of 3) |
+|---|---|---|
+| records | 896 | 1008 |
+| numbers | 766 | 783 |
+| twitter_like | 893 | 1012 |
+| deep_small | 671 | 750 |
+| strings | 27299 | 28740 |
+
+Kept. (An earlier best-of-4 "after" run was disturbed by background load and is discarded.)

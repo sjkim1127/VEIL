@@ -4,10 +4,35 @@ const fn is_ws(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\r' | b'\n')
 }
 
+/// Byte class table: bit 0 = whitespace, bit 1 = identifier start,
+/// bit 2 = identifier continue.
+const CLASS_WS: u8 = 1;
+const CLASS_IDENT_START: u8 = 2;
+const CLASS_IDENT_CONTINUE: u8 = 4;
+
+static CLASS: [u8; 256] = {
+    let mut table = [0u8; 256];
+    let mut i = 0;
+    while i < 256 {
+        let b = i as u8;
+        if is_ws(b) {
+            table[i] |= CLASS_WS;
+        }
+        if b.is_ascii_alphabetic() || b == b'_' {
+            table[i] |= CLASS_IDENT_START;
+        }
+        if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' {
+            table[i] |= CLASS_IDENT_CONTINUE;
+        }
+        i += 1;
+    }
+    table
+};
+
 /// Skips VEIL whitespace and returns the index of the first non-whitespace byte.
 #[inline]
 pub(crate) fn skip_ws(input: &[u8], mut pos: usize) -> usize {
-    while pos < input.len() && is_ws(input[pos]) {
+    while pos < input.len() && CLASS[input[pos] as usize] & CLASS_WS != 0 {
         pos += 1;
     }
     pos
@@ -210,13 +235,13 @@ pub(crate) fn scan_number(input: &[u8], start: usize) -> Result<usize, Error> {
 }
 
 #[inline]
-pub(crate) const fn is_ident_start(b: u8) -> bool {
-    b.is_ascii_alphabetic() || b == b'_'
+pub(crate) fn is_ident_start(b: u8) -> bool {
+    CLASS[b as usize] & CLASS_IDENT_START != 0
 }
 
 #[inline]
-pub(crate) const fn is_ident_continue(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+pub(crate) fn is_ident_continue(b: u8) -> bool {
+    CLASS[b as usize] & CLASS_IDENT_CONTINUE != 0
 }
 
 /// Scans an identifier starting at `start`.
@@ -229,4 +254,70 @@ pub(crate) fn scan_identifier(input: &[u8], start: usize) -> usize {
         }
     }
     pos
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ref_ws(b: u8) -> bool {
+        matches!(b, b' ' | b'\t' | b'\r' | b'\n')
+    }
+
+    fn ref_ident_start(b: u8) -> bool {
+        b.is_ascii_alphabetic() || b == b'_'
+    }
+
+    fn ref_ident_continue(b: u8) -> bool {
+        b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+    }
+
+    fn ref_skip_ws(input: &[u8], mut pos: usize) -> usize {
+        while pos < input.len() && ref_ws(input[pos]) {
+            pos += 1;
+        }
+        pos
+    }
+
+    fn ref_scan_identifier(input: &[u8], start: usize) -> usize {
+        let mut pos = start;
+        if pos < input.len() && ref_ident_start(input[pos]) {
+            pos += 1;
+            while pos < input.len() && ref_ident_continue(input[pos]) {
+                pos += 1;
+            }
+        }
+        pos
+    }
+
+    #[test]
+    fn classification_matches_reference_for_every_byte() {
+        for b in 0..=255u8 {
+            assert_eq!(is_ws(b), ref_ws(b), "ws {b:#x}");
+            assert_eq!(is_ident_start(b), ref_ident_start(b), "start {b:#x}");
+            assert_eq!(is_ident_continue(b), ref_ident_continue(b), "cont {b:#x}");
+        }
+    }
+
+    #[test]
+    fn skip_ws_and_scan_identifier_match_reference() {
+        for len in 0..40usize {
+            for fill in [b' ', b'\n', b'a', b'_', b'-', b'7'] {
+                for stop in [b'x', b'=', 0x80u8, 0x00, b'"'] {
+                    let mut data = vec![fill; len];
+                    for pos in 0..=len {
+                        let mut d = data.clone();
+                        if pos < len {
+                            d[pos] = stop;
+                        }
+                        for start in 0..=len {
+                            assert_eq!(skip_ws(&d, start), ref_skip_ws(&d, start));
+                            assert_eq!(scan_identifier(&d, start), ref_scan_identifier(&d, start));
+                        }
+                    }
+                    data.clear();
+                }
+            }
+        }
+    }
 }
