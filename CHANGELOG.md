@@ -11,6 +11,10 @@
   and a GitHub Actions A/B benchmark workflow; `docs/perf-log.md` records all
   experiments, including rejected ones.
 - Fixed the `repository` URL in `Cargo.toml`.
+- Benchmarks: `cargo xtask cpp` compares against C++ simdjson and yyjson
+  (`bench-cpp/`, pinned and checksum-verified sources); `xtask` and the bench
+  workflow hardened (pipefail, restricted permissions and validated inputs,
+  cleanup of temporary worktrees/branches, unique run branches, `xtask clean`).
 
 ## 0.1.0-draft
 

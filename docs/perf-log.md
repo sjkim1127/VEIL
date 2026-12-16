@@ -281,3 +281,77 @@ Note: the lookup numbers vary between local runs (linear 76,682 vs 157,666 ns); 
 - Up-front index reservation capped at 4M entries (64 MiB).
 
 After the SipHash change (local rerun): linear 72,180 ns, indexed 14 ns, serde_json 16 ns; tables 0.23 MiB, build 1.2 ms = 16% of parse (7.4 ms). DESIGN.md/README.md quote this run.
+
+## C++ contestants and tooling hardening
+
+Run 49776376904 (`cargo xtask remote --base bfe6bcd --runs 5`, head a10e109, GitHub Actions). The parser code is unchanged between bfe6bcd and a10e109, so the A/B part doubles as a noise check: x86_64 within +/-2.2%, macOS between -23.9% and +33.2%.
+
+```
+[ab-macos-latest] machine: Apple M1 (Virtual) / macos / aarch64
+[ab-macos-latest] base bfe6bcd vs head a10e109, best of 5 interleaved runs, MiB/s
+[ab-macos-latest] | dataset | row | base | head | change |
+[ab-macos-latest] |---|---|---|---|---|
+[ab-macos-latest] | deep_small | veil index | 409.7 | 313.9 | -23.4% |
+[ab-macos-latest] | deep_small | veil to_owned | 95.1 | 72.4 | -23.9% |
+[ab-macos-latest] | numbers | veil index | 547.5 | 551.5 | +0.7% |
+[ab-macos-latest] | numbers | veil to_owned | 104.5 | 97.3 | -6.9% |
+[ab-macos-latest] | records | veil index | 697.6 | 708.3 | +1.5% |
+[ab-macos-latest] | records | veil to_owned | 186.0 | 211.5 | +13.7% |
+[ab-macos-latest] | strings | veil index | 14258.9 | 18994.0 | +33.2% |
+[ab-macos-latest] | strings | veil to_owned | 4856.9 | 5456.6 | +12.3% |
+[ab-macos-latest] | twitter_like | veil index | 668.9 | 636.2 | -4.9% |
+[ab-macos-latest] | twitter_like | veil to_owned | 185.9 | 168.1 | -9.6% |
+[ab-macos-latest] head, all contestants (MiB/s of own input):
+[ab-macos-latest] | dataset | veil index | veil to_owned | serde_json | simd-json | simdjson dom | yyjson |
+[ab-macos-latest] |---|---|---|---|---|---|---|
+[ab-macos-latest] | deep_small | 313.9 | 72.4 | 52.4 | 90.0 | - | - |
+[ab-macos-latest] | numbers | 551.5 | 97.3 | 292.9 | 301.3 | - | - |
+[ab-macos-latest] | records | 708.3 | 211.5 | 221.0 | 232.8 | - | - |
+[ab-macos-latest] | strings | 18994.0 | 5456.6 | 5909.0 | 2359.1 | - | - |
+[ab-macos-latest] | twitter_like | 636.2 | 168.1 | 199.1 | 215.7 | - | - |
+[ab-ubuntu-latest] machine: AMD EPYC 9V74 80-Core Processor / linux / x86_64
+[ab-ubuntu-latest] base bfe6bcd vs head a10e109, best of 5 interleaved runs, MiB/s
+[ab-ubuntu-latest] | dataset | row | base | head | change |
+[ab-ubuntu-latest] |---|---|---|---|---|
+[ab-ubuntu-latest] | deep_small | veil index | 570.0 | 574.7 | +0.8% |
+[ab-ubuntu-latest] | deep_small | veil to_owned | 121.6 | 121.5 | -0.1% |
+[ab-ubuntu-latest] | numbers | veil index | 642.0 | 640.7 | -0.2% |
+[ab-ubuntu-latest] | numbers | veil to_owned | 170.8 | 170.0 | -0.5% |
+[ab-ubuntu-latest] | records | veil index | 875.0 | 874.4 | -0.1% |
+[ab-ubuntu-latest] | records | veil to_owned | 213.4 | 213.7 | +0.1% |
+[ab-ubuntu-latest] | strings | veil index | 42311.5 | 42265.8 | -0.1% |
+[ab-ubuntu-latest] | strings | veil to_owned | 8800.6 | 8982.9 | +2.1% |
+[ab-ubuntu-latest] | twitter_like | veil index | 773.6 | 773.9 | +0.0% |
+[ab-ubuntu-latest] | twitter_like | veil to_owned | 209.0 | 204.4 | -2.2% |
+[ab-ubuntu-latest] head, all contestants (MiB/s of own input):
+[ab-ubuntu-latest] | dataset | veil index | veil to_owned | serde_json | simd-json | simdjson dom | yyjson |
+[ab-ubuntu-latest] |---|---|---|---|---|---|---|
+[ab-ubuntu-latest] | deep_small | 574.7 | 121.5 | 36.8 | 120.7 | - | - |
+[ab-ubuntu-latest] | numbers | 640.7 | 170.0 | 320.1 | 206.2 | - | - |
+[ab-ubuntu-latest] | records | 874.4 | 213.7 | 238.7 | 189.1 | - | - |
+[ab-ubuntu-latest] | strings | 42265.8 | 8982.9 | 5894.2 | 2490.8 | - | - |
+[ab-ubuntu-latest] | twitter_like | 773.9 | 204.4 | 260.5 | 265.0 | - | - |
+[cpp-macos-latest] machine: Apple M1 (Virtual) / macos / aarch64
+[cpp-macos-latest] simdjson v5.4.1, yyjson 0.13.0
+[cpp-macos-latest] best of 5 runs, MiB/s of own input
+[cpp-macos-latest] | dataset | veil index | veil to_owned | serde_json | simd-json | simdjson dom | yyjson |
+[cpp-macos-latest] |---|---|---|---|---|---|---|
+[cpp-macos-latest] | deep_small | 373.2 | 92.5 | 79.8 | 135.4 | 832.5 | 960.2 |
+[cpp-macos-latest] | numbers | 416.2 | 102.6 | 346.2 | 352.1 | 693.2 | 1213.7 |
+[cpp-macos-latest] | records | 750.6 | 184.7 | 216.7 | 220.8 | 1588.3 | 1604.5 |
+[cpp-macos-latest] | strings | 19152.7 | 5963.3 | 6065.2 | 2717.7 | 5056.5 | 3611.7 |
+[cpp-macos-latest] | twitter_like | 693.3 | 189.9 | 255.1 | 274.7 | 1383.7 | 1659.9 |
+[cpp-ubuntu-latest] machine: Intel(R) Xeon(R) 6975P-C / linux / x86_64
+[cpp-ubuntu-latest] simdjson v5.4.1, yyjson 0.13.0
+[cpp-ubuntu-latest] best of 5 runs, MiB/s of own input
+[cpp-ubuntu-latest] | dataset | veil index | veil to_owned | serde_json | simd-json | simdjson dom | yyjson |
+[cpp-ubuntu-latest] |---|---|---|---|---|---|---|
+[cpp-ubuntu-latest] | deep_small | 607.0 | 106.2 | 65.5 | 103.1 | 1240.4 | 1263.5 |
+[cpp-ubuntu-latest] | numbers | 749.7 | 148.2 | 327.1 | 250.4 | 911.6 | 971.7 |
+[cpp-ubuntu-latest] | records | 884.9 | 195.6 | 245.1 | 181.8 | 2341.1 | 2026.1 |
+[cpp-ubuntu-latest] | strings | 26348.8 | 7129.6 | 5621.6 | 2204.1 | 7926.3 | 2873.4 |
+[cpp-ubuntu-latest] | twitter_like | 724.4 | 185.4 | 259.9 | 228.7 | 1886.3 | 1579.5 |
+```
+
+Findings: simdjson DOM and yyjson are 2-2.6x faster than VEIL parse+index on structure-heavy data on x86_64, 1.2x on number arrays; VEIL is 3.3x ahead on long strings.
+Hardening: pipefail + `permissions: contents: read` + validated base/runs in bench.yml; xtask returns errors instead of exiting so Drop guards remove the temporary worktree and the remote branch; branch names carry a timestamp; revisions are validated and resolved with `rev-parse --verify --end-of-options`; dirty working trees are labelled `+dirty`; empty results are an error; `cargo xtask clean` removes leftover bench/* branches.

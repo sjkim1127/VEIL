@@ -1,8 +1,10 @@
 name: Bench
 
-# Interleaved A/B benchmark on shared runners. Normally started by
-# `cargo xtask remote`, which pushes a throwaway branch named
-# bench/<head7>-vs-<base7>-r<runs>; the branch name carries the parameters.
+# Benchmarks on shared runners, normally started by `cargo xtask remote`, which
+# pushes a throwaway branch named bench/<head7>-vs-<base7>-r<runs>-t<unix>; the
+# branch name carries the parameters. Two jobs per OS:
+#   ab  - interleaved A/B of the base revision against the checked-out ref
+#   cpp - VEIL, serde_json, simd-json and the C++ simdjson / yyjson, same machine
 on:
   push:
     branches: ["bench/**"]
@@ -14,6 +16,14 @@ on:
       runs:
         description: "Interleaved runs per side"
         default: "5"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # `bash -eo pipefail`: a failing command on the left of `| tee` fails the step.
+    shell: bash
 
 jobs:
   ab:
@@ -35,14 +45,19 @@ jobs:
           INPUT_RUNS: ${{ inputs.runs }}
         run: |
           if [ -n "$INPUT_BASE" ]; then
-            echo "BASE=$INPUT_BASE" >> "$GITHUB_ENV"
-            echo "RUNS=${INPUT_RUNS:-5}" >> "$GITHUB_ENV"
+            base="$INPUT_BASE"; runs="${INPUT_RUNS:-5}"
           else
             n="${GITHUB_REF_NAME#bench/}"
-            b="${n#*-vs-}"
-            echo "BASE=${b%-r*}" >> "$GITHUB_ENV"
-            echo "RUNS=${n##*-r}" >> "$GITHUB_ENV"
+            rest="${n#*-vs-}"
+            base="${rest%%-r*}"
+            r="${rest#*-r}"
+            runs="${r%%-t*}"
           fi
+          # Validate before writing to GITHUB_ENV: no newlines, no option-like values.
+          [[ "$base" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || { echo "invalid base: $base"; exit 1; }
+          [[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "invalid runs: $runs"; exit 1; }
+          echo "BASE=$base" >> "$GITHUB_ENV"
+          echo "RUNS=$runs" >> "$GITHUB_ENV"
       - run: cargo xtask ab --base "$BASE" --runs "$RUNS" | tee ab.txt
       - name: Summary
         run: sed -n 's/^AB| //p' ab.txt >> "$GITHUB_STEP_SUMMARY"
@@ -50,3 +65,35 @@ jobs:
         with:
           name: ab-${{ matrix.os }}
           path: ab.txt
+
+  cpp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - name: Resolve parameters
+        env:
+          INPUT_RUNS: ${{ inputs.runs }}
+        run: |
+          if [ -n "$INPUT_RUNS" ]; then
+            runs="$INPUT_RUNS"
+          else
+            n="${GITHUB_REF_NAME#bench/}"
+            r="${n#*-r}"
+            runs="${r%%-t*}"
+          fi
+          [[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "invalid runs: $runs"; exit 1; }
+          echo "RUNS=$runs" >> "$GITHUB_ENV"
+      - run: cargo xtask cpp --runs "$RUNS" | tee cpp.txt
+      - name: Summary
+        run: sed -n 's/^AB| //p' cpp.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpp-${{ matrix.os }}
+          path: cpp.txt

@@ -25,6 +25,7 @@ cargo build --release
 cargo test
 cargo bench --bench throughput   # VEIL-only throughput
 cargo bench --bench compare      # vs serde_json and simd-json on equivalent data
+cargo xtask cpp                  # plus C++ simdjson and yyjson (needs a C/C++ compiler)
 cargo xtask remote --base <rev>  # interleaved A/B on GitHub Actions
 ```
 
@@ -91,24 +92,27 @@ stdin.
 
 ## Performance
 
-Measured on equivalent data against serde_json and simd-json (Rust), validating
-the full input; full tables, methodology and caveats are in `DESIGN.md` section 7.
+Measured on equivalent data against serde_json, simd-json (Rust), simdjson and
+yyjson (C++), validating the full input; full tables, methodology and caveats
+are in `DESIGN.md` section 7.
 
-| GitHub Actions x86_64 (MiB/s) | veil parse+index | serde_json `Value` | simd-json owned |
-|---|---|---|---|
-| records | 865 | 246 | 184 |
-| twitter-like | 694 | 263 | 231 |
-| 900k numbers | 739 | 324 | 251 |
-| many small objects | 602 | 67 | 102 |
-| long strings | 25,449 | 5,554 | 2,202 |
+| GitHub Actions x86_64 (MiB/s) | veil parse+index | serde_json `Value` | simd-json owned | simdjson dom | yyjson |
+|---|---|---|---|---|---|
+| records | 885 | 245 | 182 | 2,341 | 2,026 |
+| twitter-like | 724 | 260 | 229 | 1,886 | 1,580 |
+| 900k numbers | 750 | 327 | 250 | 912 | 972 |
+| many small objects | 607 | 66 | 103 | 1,240 | 1,264 |
+| long strings | 26,349 | 5,622 | 2,204 | 7,926 | 2,873 |
 
-VEIL's column builds a structural index; the other two build a full owned tree.
-Producing an owned tree from VEIL (`to_owned`) is about 10-30% slower than
-serde_json on records-like data and 2-3x slower on large number arrays, faster
-on many small objects, and ahead or even on long strings (platform dependent). The point of the index is reuse:
-with the opt-in `Document::build_lookup()`, `records[i].name` takes 14 ns
-instead of 72,180 ns (serde_json: 16 ns). Synthetic datasets, single thread,
-shared-runner noise of about +/-5%; C++ simdjson and yyjson are not compared.
+VEIL's column builds a structural index, like simdjson's DOM tape; serde_json
+and simd-json build a full owned tree. Honest summary: VEIL parses structured
+data about 2-2.6x slower than simdjson/yyjson today (1.2x on number arrays) and
+about 3x faster on long unescaped strings. Producing an owned tree from VEIL
+(`to_owned`) is about 10-30% slower than serde_json on records-like data and
+2-3x slower on large number arrays. The point of the index is reuse: with the
+opt-in `Document::build_lookup()`, `records[i].name` takes 14 ns instead of
+72,180 ns (serde_json: 16 ns). Synthetic datasets, single thread, shared-runner
+noise of about +/-5% (Linux) to +/-30% (macOS).
 
 ## Status
 
