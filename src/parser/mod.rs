@@ -276,9 +276,9 @@ impl<'a> Parser<'a> {
     }
 }
 
-fn key_content<'a>(input: &'a str, entry: &Entry) -> &'a str {
+fn key_content<'a>(input: &'a [u8], entry: &Entry) -> &'a [u8] {
     let token = &input[entry.offset()..entry.offset() + entry.len()];
-    if token.starts_with('"') {
+    if token.first() == Some(&b'"') {
         &token[1..token.len() - 1]
     } else {
         token
@@ -287,7 +287,8 @@ fn key_content<'a>(input: &'a str, entry: &Entry) -> &'a str {
 
 fn keys_equal(input: &str, a: &Entry, b: &Entry) -> Result<bool, Error> {
     if !a.is_escaped() && !b.is_escaped() {
-        return Ok(key_content(input, a) == key_content(input, b));
+        let bytes = input.as_bytes();
+        return Ok(key_content(bytes, a) == key_content(bytes, b));
     }
     let ka = decode_key(input, a.offset(), a.len())?;
     let kb = decode_key(input, b.offset(), b.len())?;
