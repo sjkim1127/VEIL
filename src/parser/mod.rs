@@ -18,7 +18,7 @@ pub(crate) fn parse(input: &str, limits: Limits) -> Result<Vec<Entry>, Error> {
     }
     let mut parser = Parser {
         bytes: input.as_bytes(),
-        entries: Vec::with_capacity((input.len() / 6).min(limits.max_entries)),
+        entries: Vec::with_capacity(estimated_entries(input.len(), limits.max_entries)),
         limits,
     };
     let mut pos = skip_ws(parser.bytes, 0);
@@ -45,6 +45,16 @@ pub(crate) fn parse(input: &str, limits: Limits) -> Result<Vec<Entry>, Error> {
         parser.entries.shrink_to_fit();
     }
     Ok(parser.entries)
+}
+
+/// Upper bound on the up-front index reservation (64 MiB of entries); the
+/// vector still grows beyond it when a document really has more entries.
+const MAX_PRESIZED_ENTRIES: usize = 4 << 20;
+
+/// Entries to reserve before parsing: about one per 6 input bytes, never more
+/// than the entry limit or `MAX_PRESIZED_ENTRIES`.
+fn estimated_entries(input_len: usize, max_entries: usize) -> usize {
+    (input_len / 6).min(max_entries).min(MAX_PRESIZED_ENTRIES)
 }
 
 struct Parser<'a> {
@@ -357,6 +367,16 @@ fn check_duplicate_keys(input: &str, entries: &[Entry]) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn estimated_entries_is_bounded_by_limits_and_a_fixed_cap() {
+        assert_eq!(estimated_entries(600, usize::MAX), 100);
+        assert_eq!(estimated_entries(1000, 10), 10);
+        assert_eq!(
+            estimated_entries(usize::MAX, usize::MAX),
+            MAX_PRESIZED_ENTRIES
+        );
+    }
 
     #[test]
     fn index_capacity_is_released_when_far_above_entry_count() {

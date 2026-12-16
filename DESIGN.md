@@ -86,9 +86,12 @@ the opt-in `Lookup` side table (section 3.1) without changing the index.
 with at least 16 direct children (`LOOKUP_THRESHOLD`): an element-offset table
 for arrays (O(1) `at_indexed`), an open-addressing hash table for objects
 (O(1) average `get_indexed`, keys hashed after unescaping) and the child count
-(O(1) `count_indexed`). Smaller containers use the linear path. Results and
-error kinds match `get`/`at`/`count` exactly. A `Lookup` is valid only for the
-document that built it. The default path pays nothing.
+(O(1) `count_indexed`). Keys are hashed with a per-`Lookup` random seed
+(SipHash), so adversarial key sets cannot force quadratic build time. Smaller
+containers use the linear path. Results and error kinds match
+`get`/`at`/`count` exactly. A `Lookup` belongs to the document that built it
+(identified by source address, length and entry count); with any other document
+the indexed methods fall back to the linear path. The default path pays nothing.
 
 ## 4. Zero-Copy and Allocation
 
@@ -182,8 +185,9 @@ How to read this:
   materialize values. serde_json and simd-json build a full owned tree. The
   like-for-like comparison with their output is the `to_owned` column, where
   VEIL is about 10-30% slower on records and twitter_like, clearly faster on
-  many-small-objects and long-string data, and about 2x slower on large number
-  arrays (numbers are kept as text and parsed lazily, so `to_owned` pays for
+  many-small-objects, about even on long strings on arm (+3%, inside the
+  noise) and about 25% faster on x86, and 2.2x (x86) to 3x (arm) slower on large
+  number arrays (numbers are kept as text and parsed lazily, so `to_owned` pays for
   materializing 900k numbers).
 - VEIL's advantage is that the index is built once, borrowed zero-copy, and
   reused (7.2), not that materialization is faster.
@@ -209,12 +213,12 @@ parse time), integer fast path in `scan_number` (no gain).
 
 | Path | ns/lookup |
 |---|---|
-| veil linear `get`/`at` | 76,682 |
+| veil linear `get`/`at` | 72,180 |
 | veil `*_indexed` (opt-in `Lookup`) | 14 |
-| serde_json `Value` indexing | 17 |
+| serde_json `Value` indexing | 16 |
 
-The `Lookup` for that document is 0.23 MiB and takes about 14% of one parse
-(1.1 ms vs 7.6 ms) to build.
+The `Lookup` for that document is 0.23 MiB and takes about 16% of one parse
+(1.2 ms vs 7.4 ms) to build.
 
 ### 7.3 Memory
 
@@ -232,7 +236,8 @@ Heap MiB, `peak / retained after parse`, counting allocator, local run
 The index is 16 bytes per entry (14.7 MiB for the 960k-entry `records`
 document, 9.2 MiB for `deep_small`'s 600k entries); on short-token data it is
 larger than the source text (6 MiB source, 13.7 MiB index for `numbers`). The
-index `Vec` is reserved up front at one entry per 6 input bytes; untouched
+index `Vec` is reserved up front at one entry per 6 input bytes (at most 4M
+entries = 64 MiB; it grows beyond that if needed); untouched
 reserved pages are not resident, and the reservation is released after parsing
 when it exceeds twice the entry count, but between 1x and 2x of the needed
 capacity can stay reserved (`records`: 24.1 MiB reserved for 14.7 MiB used).

@@ -159,3 +159,125 @@ Remote run, best of 7 interleaved, revision `adfd040`, GitHub Actions. The full 
 | numbers | +7.0% | +13.6% |
 | deep_small | +8.8% | -0.3% |
 | strings | +1.9% | +5.0% |
+
+## Evidence for the published tables (review follow-up)
+
+Raw output of the remote runs the DESIGN.md/README.md numbers come from. Run IDs can be re-fetched with `gh run view <id>` / `gh run download <id>` while GitHub retains artifacts.
+
+### Final contestant tables: run 49762396253, `cargo xtask remote --base 205a105 --runs 7`, head adfd040
+
+```
+[ab-macos-latest] machine: Apple M1 (Virtual) / macos / aarch64
+[ab-macos-latest] base 205a105 vs head adfd040, best of 7 interleaved runs, MiB/s
+[ab-macos-latest] | dataset | row | base | head | change |
+[ab-macos-latest] |---|---|---|---|---|
+[ab-macos-latest] | deep_small | veil index | 434.4 | 458.1 | +5.5% |
+[ab-macos-latest] | deep_small | veil to_owned | 111.9 | 115.2 | +2.9% |
+[ab-macos-latest] | numbers | veil index | 561.2 | 571.1 | +1.8% |
+[ab-macos-latest] | numbers | veil to_owned | 116.2 | 116.9 | +0.6% |
+[ab-macos-latest] | records | veil index | 851.9 | 849.5 | -0.3% |
+[ab-macos-latest] | records | veil to_owned | 223.2 | 220.8 | -1.1% |
+[ab-macos-latest] | strings | veil index | 20366.6 | 20505.4 | +0.7% |
+[ab-macos-latest] | strings | veil to_owned | 6490.7 | 6633.1 | +2.2% |
+[ab-macos-latest] | twitter_like | veil index | 773.2 | 769.4 | -0.5% |
+[ab-macos-latest] | twitter_like | veil to_owned | 224.8 | 223.3 | -0.7% |
+[ab-macos-latest] head, all contestants (MiB/s of own input):
+[ab-macos-latest] | dataset | veil index | veil to_owned | serde_json | simd-json |
+[ab-macos-latest] |---|---|---|---|---|
+[ab-macos-latest] | deep_small | 458.1 | 115.2 | 85.7 | 144.0 |
+[ab-macos-latest] | numbers | 571.1 | 116.9 | 350.8 | 372.8 |
+[ab-macos-latest] | records | 849.5 | 220.8 | 272.8 | 267.2 |
+[ab-macos-latest] | strings | 20505.4 | 6633.1 | 6438.8 | 2850.3 |
+[ab-macos-latest] | twitter_like | 769.4 | 223.3 | 271.8 | 307.1 |
+[ab-ubuntu-latest] machine: Intel(R) Xeon(R) 6975P-C / linux / x86_64
+[ab-ubuntu-latest] base 205a105 vs head adfd040, best of 7 interleaved runs, MiB/s
+[ab-ubuntu-latest] | dataset | row | base | head | change |
+[ab-ubuntu-latest] |---|---|---|---|---|
+[ab-ubuntu-latest] | deep_small | veil index | 602.3 | 602.4 | +0.0% |
+[ab-ubuntu-latest] | deep_small | veil to_owned | 105.6 | 106.0 | +0.4% |
+[ab-ubuntu-latest] | numbers | veil index | 750.5 | 738.5 | -1.6% |
+[ab-ubuntu-latest] | numbers | veil to_owned | 148.7 | 148.4 | -0.2% |
+[ab-ubuntu-latest] | records | veil index | 863.5 | 865.4 | +0.2% |
+[ab-ubuntu-latest] | records | veil to_owned | 193.8 | 193.3 | -0.3% |
+[ab-ubuntu-latest] | strings | veil index | 24782.0 | 25448.5 | +2.7% |
+[ab-ubuntu-latest] | strings | veil to_owned | 6768.3 | 6968.0 | +3.0% |
+[ab-ubuntu-latest] | twitter_like | veil index | 691.2 | 694.4 | +0.5% |
+[ab-ubuntu-latest] | twitter_like | veil to_owned | 187.0 | 184.0 | -1.6% |
+[ab-ubuntu-latest] head, all contestants (MiB/s of own input):
+[ab-ubuntu-latest] | dataset | veil index | veil to_owned | serde_json | simd-json |
+[ab-ubuntu-latest] |---|---|---|---|---|
+[ab-ubuntu-latest] | deep_small | 602.4 | 106.0 | 67.4 | 102.0 |
+[ab-ubuntu-latest] | numbers | 738.5 | 148.4 | 323.5 | 251.1 |
+[ab-ubuntu-latest] | records | 865.4 | 193.3 | 245.7 | 184.3 |
+[ab-ubuntu-latest] | strings | 25448.5 | 6968.0 | 5553.8 | 2201.8 |
+[ab-ubuntu-latest] | twitter_like | 694.4 | 184.0 | 263.0 | 230.5 |
+```
+
+### Overall change since first comparison bench: run 49760216622, base 19a2fb5, head 205a105
+
+```
+[ab-macos-latest] machine: Apple M1 (Virtual) / macos / aarch64
+[ab-macos-latest] base 19a2fb5 vs head 205a105, best of 7 interleaved runs, MiB/s
+[ab-macos-latest] | dataset | row | base | head | change |
+[ab-macos-latest] |---|---|---|---|---|
+[ab-macos-latest] | deep_small | veil index | 402.2 | 400.9 | -0.3% |
+[ab-macos-latest] | deep_small | veil to_owned | 106.2 | 109.2 | +2.8% |
+[ab-macos-latest] | numbers | veil index | 414.5 | 470.9 | +13.6% |
+[ab-macos-latest] | numbers | veil to_owned | 132.8 | 107.6 | -19.0% |
+[ab-macos-latest] | records | veil index | 402.0 | 845.0 | +110.2% |
+[ab-macos-latest] | records | veil to_owned | 168.1 | 223.7 | +33.1% |
+[ab-macos-latest] | strings | veil index | 19826.2 | 20811.7 | +5.0% |
+[ab-macos-latest] | strings | veil to_owned | 6423.4 | 6170.8 | -3.9% |
+[ab-macos-latest] | twitter_like | veil index | 526.7 | 727.0 | +38.0% |
+[ab-macos-latest] | twitter_like | veil to_owned | 183.6 | 206.2 | +12.3% |
+[ab-macos-latest] | dataset | veil index | veil to_owned | serde_json | simd-json |
+[ab-macos-latest] |---|---|---|---|---|
+[ab-macos-latest] | deep_small | 400.9 | 109.2 | 81.3 | 128.0 |
+[ab-macos-latest] | numbers | 470.9 | 107.6 | 335.8 | 352.3 |
+[ab-macos-latest] | records | 845.0 | 223.7 | 263.8 | 236.5 |
+[ab-macos-latest] | strings | 20811.7 | 6170.8 | 5865.5 | 2648.8 |
+[ab-macos-latest] | twitter_like | 727.0 | 206.2 | 242.5 | 295.7 |
+[ab-ubuntu-latest] machine: AMD EPYC 9V74 80-Core Processor / linux / x86_64
+[ab-ubuntu-latest] base 19a2fb5 vs head 205a105, best of 7 interleaved runs, MiB/s
+[ab-ubuntu-latest] | dataset | row | base | head | change |
+[ab-ubuntu-latest] |---|---|---|---|---|
+[ab-ubuntu-latest] | deep_small | veil index | 522.3 | 568.2 | +8.8% |
+[ab-ubuntu-latest] | deep_small | veil to_owned | 58.0 | 121.5 | +109.5% |
+[ab-ubuntu-latest] | numbers | veil index | 602.5 | 644.7 | +7.0% |
+[ab-ubuntu-latest] | numbers | veil to_owned | 168.3 | 170.8 | +1.5% |
+[ab-ubuntu-latest] | records | veil index | 693.1 | 875.2 | +26.3% |
+[ab-ubuntu-latest] | records | veil to_owned | 157.7 | 214.5 | +36.0% |
+[ab-ubuntu-latest] | strings | veil index | 42225.4 | 43020.0 | +1.9% |
+[ab-ubuntu-latest] | strings | veil to_owned | 8856.8 | 8765.4 | -1.0% |
+[ab-ubuntu-latest] | twitter_like | veil index | 596.5 | 772.5 | +29.5% |
+[ab-ubuntu-latest] | twitter_like | veil to_owned | 193.8 | 208.4 | +7.5% |
+[ab-ubuntu-latest] | dataset | veil index | veil to_owned | serde_json | simd-json |
+[ab-ubuntu-latest] |---|---|---|---|---|
+[ab-ubuntu-latest] | deep_small | 568.2 | 121.5 | 35.3 | 119.9 |
+[ab-ubuntu-latest] | numbers | 644.7 | 170.8 | 318.2 | 204.0 |
+[ab-ubuntu-latest] | records | 875.2 | 214.5 | 239.0 | 190.5 |
+[ab-ubuntu-latest] | strings | 43020.0 | 8765.4 | 5793.2 | 2439.3 |
+[ab-ubuntu-latest] | twitter_like | 772.5 | 208.4 | 258.2 | 265.2 |
+```
+
+### Memory and lookup (local Apple M4 Pro, `cargo bench --bench compare`, revision adfd040 + bench change to report retained heap)
+
+```
+heap MiB peak/retained: veil 24.08/24.08  serde_json 51.07/51.07  simd-json 124.01/30.76 (incl. input copy)   [records]
+heap MiB peak/retained: veil 16.43/16.43  serde_json 32.00/32.00  simd-json 113.20/20.60 (incl. input copy)   [numbers]
+heap MiB peak/retained: veil 25.44/0.02  serde_json 9.57/9.57  simd-json 35.22/9.56 (incl. input copy)        [strings]
+heap MiB peak/retained: veil 3.60/3.60  serde_json 7.49/7.49  simd-json 17.59/4.21 (incl. input copy)         [twitter_like]
+heap MiB peak/retained: veil 14.69/14.69  serde_json 128.74/128.74  simd-json 68.71/20.03 (incl. input copy)  [deep_small]
+lookups (ns/lookup, 2000 random i): linear 76,682 (first run) / 157,666 (second run), indexed 14 / 21, serde_json 17 / 18
+lookup tables: 0.23 MiB; build 1.1 ms = 14% of parse (first run), 2.9 ms = 28% (second run, SipHash not yet applied)
+```
+
+Note: the lookup numbers vary between local runs (linear 76,682 vs 157,666 ns); DESIGN.md/README.md quote the first run and the order of magnitude (about 5,000x) is stable.
+
+## Review-driven fixes
+
+- `Lookup` carries a document fingerprint (source address, length, entry count); a mismatch falls back to the linear path (previously a release build could panic or return wrong counts).
+- Object keys in `Lookup` use a per-instance random SipHash seed. Reproduction with 32,768 FNV-colliding keys: build 274 ms (vs 0.35 ms for ordinary keys); after the fix 1.1 ms (ordinary keys 0.74 ms, so ordinary-key build is about 2x slower than with FNV).
+- Up-front index reservation capped at 4M entries (64 MiB).
+
+After the SipHash change (local rerun): linear 72,180 ns, indexed 14 ns, serde_json 16 ns; tables 0.23 MiB, build 1.2 ms = 16% of parse (7.4 ms). DESIGN.md/README.md quote this run.

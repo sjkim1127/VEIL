@@ -2,6 +2,9 @@
 //! O(1) child counts for large containers. Built from a [`Document`](crate::Document)
 //! on demand; the structural index itself is unchanged.
 
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
+
 use super::entry::{Entry, KIND_ARRAY, KIND_OBJECT};
 use super::lookup;
 use crate::error::Error;
@@ -15,10 +18,18 @@ const EMPTY: u32 = u32::MAX;
 
 /// Auxiliary lookup tables for one [`Document`](crate::Document).
 ///
-/// A `Lookup` is only valid for the document that built it.
+/// A `Lookup` belongs to the document that built it. Using it with another
+/// document is safe: the indexed methods detect the mismatch and fall back to
+/// the linear path, so results always equal `get`/`at`/`count`.
+///
+/// Object keys are hashed with a per-`Lookup` random seed (SipHash), so key
+/// sets crafted to collide cannot degrade the build to quadratic time.
 #[derive(Debug, Default)]
 pub struct Lookup {
     entry_count: usize,
+    /// Identity of the source text (address, length) the tables were built for.
+    source: (usize, usize),
+    hasher: RandomState,
     /// Tabulated containers, sorted by entry index.
     containers: Vec<Container>,
 }
@@ -38,15 +49,6 @@ enum Table {
     Object(Vec<u32>),
 }
 
-fn hash(bytes: &[u8]) -> u64 {
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
-    for &b in bytes {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
-}
-
 /// Raw key bytes for an unescaped key token (quotes stripped).
 fn raw_key<'a>(input: &'a str, entry: &Entry) -> &'a [u8] {
     let token = &input.as_bytes()[entry.offset()..entry.offset() + entry.len()];
@@ -57,13 +59,11 @@ fn raw_key<'a>(input: &'a str, entry: &Entry) -> &'a [u8] {
     }
 }
 
-fn key_hash(input: &str, entry: &Entry) -> Result<u64, Error> {
+fn key_hash(hasher: &RandomState, input: &str, entry: &Entry) -> Result<u64, Error> {
     if entry.is_escaped() {
-        Ok(hash(
-            decode_key(input, entry.offset(), entry.len())?.as_bytes(),
-        ))
+        Ok(hasher.hash_one(decode_key(input, entry.offset(), entry.len())?.as_bytes()))
     } else {
-        Ok(hash(raw_key(input, entry)))
+        Ok(hasher.hash_one(raw_key(input, entry)))
     }
 }
 
@@ -77,6 +77,7 @@ fn key_matches(input: &str, entry: &Entry, key: &str) -> Result<bool, Error> {
 
 impl Lookup {
     pub(crate) fn build(input: &str, entries: &[Entry]) -> Self {
+        let hasher = RandomState::new();
         let mut containers = Vec::new();
         for (idx, entry) in entries.iter().enumerate() {
             let is_object = match entry.raw_kind() {
@@ -103,7 +104,7 @@ impl Lookup {
                 let mask = slots.len() - 1;
                 let mut ok = true;
                 for &key_idx in &children {
-                    let Ok(h) = key_hash(input, &entries[key_idx as usize]) else {
+                    let Ok(h) = key_hash(&hasher, input, &entries[key_idx as usize]) else {
                         ok = false;
                         break;
                     };
@@ -128,6 +129,8 @@ impl Lookup {
         }
         Self {
             entry_count: entries.len(),
+            source: (input.as_ptr() as usize, input.len()),
+            hasher,
             containers,
         }
     }
@@ -144,6 +147,11 @@ impl Lookup {
                 .sum::<usize>()
     }
 
+    /// True if this lookup was built for exactly this document.
+    fn belongs_to(&self, input: &str, entries: &[Entry]) -> bool {
+        self.entry_count == entries.len() && self.source == (input.as_ptr() as usize, input.len())
+    }
+
     fn container(&self, entry_idx: usize) -> Option<&Container> {
         self.containers
             .binary_search_by_key(&(entry_idx as u32), |c| c.entry)
@@ -158,20 +166,19 @@ impl Lookup {
         object_idx: usize,
         key: &str,
     ) -> Result<Option<usize>, Error> {
-        debug_assert_eq!(
-            self.entry_count,
-            entries.len(),
-            "Lookup of another document"
-        );
+        let table = self
+            .belongs_to(input, entries)
+            .then(|| self.container(object_idx))
+            .flatten();
         let Some(Container {
             table: Table::Object(slots),
             ..
-        }) = self.container(object_idx)
+        }) = table
         else {
             return lookup::find_key(input, entries, object_idx, key);
         };
         let mask = slots.len() - 1;
-        let mut slot = hash(key.as_bytes()) as usize & mask;
+        let mut slot = self.hasher.hash_one(key.as_bytes()) as usize & mask;
         loop {
             let key_idx = slots[slot];
             if key_idx == EMPTY {
@@ -186,16 +193,16 @@ impl Lookup {
 
     pub(crate) fn array_nth(
         &self,
+        input: &str,
         entries: &[Entry],
         array_idx: usize,
         n: usize,
     ) -> Result<Option<usize>, Error> {
-        debug_assert_eq!(
-            self.entry_count,
-            entries.len(),
-            "Lookup of another document"
-        );
-        match self.container(array_idx) {
+        let table = self
+            .belongs_to(input, entries)
+            .then(|| self.container(array_idx))
+            .flatten();
+        match table {
             Some(Container {
                 table: Table::Array(children),
                 ..
@@ -206,16 +213,16 @@ impl Lookup {
 
     pub(crate) fn count(
         &self,
+        input: &str,
         entries: &[Entry],
         container_idx: usize,
         is_object: bool,
     ) -> Result<usize, Error> {
-        debug_assert_eq!(
-            self.entry_count,
-            entries.len(),
-            "Lookup of another document"
-        );
-        match self.container(container_idx) {
+        let table = self
+            .belongs_to(input, entries)
+            .then(|| self.container(container_idx))
+            .flatten();
+        match table {
             Some(c) => Ok(c.count as usize),
             None => lookup::direct_count(entries, container_idx, is_object),
         }

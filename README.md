@@ -104,10 +104,10 @@ the full input; full tables, methodology and caveats are in `DESIGN.md` section 
 
 VEIL's column builds a structural index; the other two build a full owned tree.
 Producing an owned tree from VEIL (`to_owned`) is about 10-30% slower than
-serde_json on records-like data and about 2x slower on large number arrays, and
-faster on many small objects and long strings. The point of the index is reuse:
+serde_json on records-like data and 2-3x slower on large number arrays, faster
+on many small objects, and ahead or even on long strings (platform dependent). The point of the index is reuse:
 with the opt-in `Document::build_lookup()`, `records[i].name` takes 14 ns
-instead of 76,682 ns (serde_json: 17 ns). Synthetic datasets, single thread,
+instead of 72,180 ns (serde_json: 16 ns). Synthetic datasets, single thread,
 shared-runner noise of about +/-5%; C++ simdjson and yyjson are not compared.
 
 ## Status

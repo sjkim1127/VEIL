@@ -137,3 +137,69 @@ fn lookup_reports_heap_bytes() {
     let small = Document::parse("[1 2 3]").unwrap();
     assert_eq!(small.build_lookup().heap_bytes(), 0);
 }
+
+#[test]
+fn lookup_from_another_document_agrees_with_linear_access() {
+    let big_obj = format!(
+        "{{ {} }}",
+        (0..32)
+            .map(|i| format!("k{i} = {i}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    let big_arr32 = array_text(32);
+    let big_arr40 = array_text(40);
+    let d_obj = Document::parse(&big_obj).unwrap();
+    let d_a32 = Document::parse(&big_arr32).unwrap();
+    let d_a40 = Document::parse(&big_arr40).unwrap();
+    let small_obj = Document::parse("{ a = 1 }").unwrap();
+    let small_arr = Document::parse("[1 2]").unwrap();
+
+    // A Lookup built for a different document must never panic or lie.
+    let lk_obj = d_obj.build_lookup();
+    same(
+        small_obj.root().get("k5"),
+        small_obj.root().get_indexed(&lk_obj, "k5"),
+    );
+    same(
+        small_obj.root().get("a"),
+        small_obj.root().get_indexed(&lk_obj, "a"),
+    );
+
+    let lk32 = d_a32.build_lookup();
+    for i in [0usize, 1, 20, 35, 39, 40] {
+        same(
+            small_arr.root().at(i),
+            small_arr.root().at_indexed(&lk32, i),
+        );
+        same(d_a40.root().at(i), d_a40.root().at_indexed(&lk32, i));
+    }
+    assert_eq!(
+        small_arr.root().count().unwrap(),
+        small_arr.root().count_indexed(&lk32).unwrap()
+    );
+    assert_eq!(
+        d_a40.root().count().unwrap(),
+        d_a40.root().count_indexed(&lk32).unwrap()
+    );
+}
+
+#[test]
+fn tabulation_starts_at_sixteen_children() {
+    let fifteen = array_text(15);
+    let sixteen = array_text(16);
+    assert_eq!(
+        Document::parse(&fifteen)
+            .unwrap()
+            .build_lookup()
+            .heap_bytes(),
+        0
+    );
+    assert!(
+        Document::parse(&sixteen)
+            .unwrap()
+            .build_lookup()
+            .heap_bytes()
+            > 0
+    );
+}

@@ -70,14 +70,15 @@ impl<'a> Document<'a> {
         self.entries.len()
     }
 
-    /// Verifies structural index invariants against the source.
     /// Builds the opt-in [`Lookup`] tables for O(1) array access, O(1) average
-    /// object lookup and O(1) counts on large containers. The returned value is
-    /// only valid for this document.
+    /// object lookup and O(1) counts on large containers. The returned value
+    /// belongs to this document; used with another one, the indexed methods
+    /// fall back to the linear path.
     pub fn build_lookup(&self) -> Lookup {
         Lookup::build(self.input, &self.entries)
     }
 
+    /// Verifies structural index invariants against the source.
     pub fn validate(&self) -> Result<(), Error> {
         index::validate(self.input, &self.entries)
     }
@@ -230,7 +231,7 @@ impl<'d, 'a> ValueRef<'d, 'a> {
 
     /// Like [`ValueRef::at`], using a [`Lookup`] built from the same document.
     pub fn at_indexed(&self, lookup: &Lookup, index: usize) -> Result<ValueRef<'d, 'a>, Error> {
-        self.at_via(|doc, idx| lookup.array_nth(&doc.entries, idx, index))
+        self.at_via(|doc, idx| lookup.array_nth(doc.input, &doc.entries, idx, index))
     }
 
     fn at_via(
@@ -262,7 +263,7 @@ impl<'d, 'a> ValueRef<'d, 'a> {
 
     /// Like [`ValueRef::count`], using a [`Lookup`] built from the same document.
     pub fn count_indexed(&self, lookup: &Lookup) -> Result<usize, Error> {
-        self.count_via(|doc, idx, is_object| lookup.count(&doc.entries, idx, is_object))
+        self.count_via(|doc, idx, is_object| lookup.count(doc.input, &doc.entries, idx, is_object))
     }
 
     fn count_via(
